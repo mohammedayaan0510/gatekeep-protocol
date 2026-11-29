@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GateKeep Protocol (`v1.0`)
 
-## Getting Started
+**Zero-Trust Machine-to-Machine (M2M) Cryptographic Identity & Least-Privilege Handshake Protocol for Autonomous AI Agents.**
 
-First, run the development server:
+Built with **Next.js App Router**, **TypeScript**, **JSON-LD (`AgentFacts`)**, and the **Web Crypto API (`Ed25519`)**.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+---
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Overview
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+As autonomous AI agents discover services, delegate workflows, and invoke external APIs across organizational boundaries, static bearer tokens and shared API keys create severe security gaps:
+- **No Cryptographic Proof of Identity:** Any process holding a leaked API key can impersonate an agent.
+- **Over-Privileged Access:** Static tokens rarely bind identity to fine-grained, verifiable capability scopes.
+- **Replay & Tamper Vulnerability:** Unsigned capability metadata can be altered in transit.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**GateKeep** solves this by establishing a stateless, self-sovereign Zero-Trust handshake built entirely on standard Web Crypto primitives (`Ed25519` / `OKP` JWKs) and canonical JSON-LD **`AgentFacts`** manifests.
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## Architecture & 3-Phase Handshake
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```text
++-------------------+                              +-------------------+
+|  Autonomous Agent |                              |  GateKeep Verifier|
+|   (did:web:...)   |                              |   (/api/verify)   |
++---------+---------+                              +---------+---------+
+          |                                                  |
+          |  1. GET /api/agent-facts                         |
+          |     (or /.well-known/agent-facts.json)           |
+          |  --------------------------------------------->  |
+          |  <-- Self-signed JSON-LD AgentFacts + Ed25519 JWK|
+          |                                                  |
+          |  2. POST /api/challenge                          |
+          |     { agentId, requestedScope }                  |
+          |  --------------------------------------------->  |
+          |  <-- { nonce (192-bit, 60s TTL), expiresAt }     |
+          |                                                  |
+          |  [Browser/Agent signs canonical payload          |
+          |   { agentId, nonce, requestedScope } w/ Ed25519] |
+          |                                                  |
+          |  3. POST /api/verify                             |
+          |     { manifest, nonce, signature }               |
+          |  --------------------------------------------->  |
+          |                                                  |
+          |     [6-Gate Zero-Trust Audit Pipeline]           |
+          |      1. JSON-LD Schema Validation                |
+          |      2. Freshness & Clock-Skew Check (±30s)      |
+          |      3. Manifest Ed25519 Integrity Proof         |
+          |      4. Single-Use Nonce Consumption             |
+          |      5. Challenge Signature Proof                |
+          |      6. Least-Privilege Scope Policy Enforcement |
+          |                                                  |
+          |  <-- HTTP 200 ACCESS GRANTED (or 401/403 + Audit)|
+          +                                                  +
